@@ -13,7 +13,10 @@
     "not_found_handling": "none"
   },
   "secrets": { "required": ["MAIL_PASSWORD"] },
-  "vars": { "MAIL_RECIPIENTS": "" },
+  "vars": {
+    "MAIL_ACCEPT_ROUTED": "true",
+    "MAIL_RECIPIENTS": ""
+  },
   "d1_databases": [
     {
       "binding": "MAIL_DB",

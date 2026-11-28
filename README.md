@@ -33,7 +33,7 @@ npx wrangler kv namespace create MAIL_RAW_KV
 ```
 
 1. 分别把 D1 命令返回的 `database_id`、KV 命令返回的命名空间 ID，填到 [wrangler.jsonc](<wrangler.jsonc>) 的 `MAIL_DB` 和 `MAIL_RAW_KV`。Worker 以私有绑定访问原件，不提供公开桶域名。新部署首次运行迁移也会应用 `0002_kv_mail.sql`。
-2. 默认按 `MAIL_RECIPIENTS` 收件，填入逗号分隔的完整地址，例如 `hello@example.com,alerts@example.net`。域名部分自动转成小写，`@` 前按原样匹配。`user+tag@example.com` 是独立地址。如果要接收 Email Routing 交给该 Worker 的所有邮件，在 `vars` 里设置 `"MAIL_ACCEPT_ROUTED": "true"`。
+2. 仓库配置默认启用全收模式。Worker 接收 Email Routing 交给它的所有邮件，并按实际投递地址归档。需要限制收件地址时，按下文切换到白名单。
 3. 运行 `npm run --silent password` 生成随机密码，存入密码管理器。在项目目录新建 `.env.production`，写入 `MAIL_PASSWORD="生成的密码"`，再运行下方命令。部署后可移除本地密码文件。更换 `MAIL_PASSWORD` 后，旧会话会失效。
 
    ```powershell
@@ -43,7 +43,20 @@ npx wrangler kv namespace create MAIL_RAW_KV
 
 4. 打开部署结果里的 HTTPS 地址，登录并确认页面出现配置好的邮箱。然后在 Cloudflare 的 **Email Routing → Routing Rules** 先配置一个测试地址，把动作设为 **Send to a Worker**，选择 `envelope-desk`。从外部邮箱发送普通邮件和密送邮件，确认两封都出现在对应地址下，再切换其他地址。同一账户下的每个收件域名分别配置路由。 [Cloudflare 路由说明](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/)
 
-如果要接收域名下没有单独路由规则的地址，在 Cloudflare Email Routing 把该域名的 **Catch-all** 指向这个 Worker。开启 `MAIL_ACCEPT_ROUTED` 后，邮件仍按实际投递地址归档。
+### 切换全收和白名单模式
+
+默认配置为 `"MAIL_ACCEPT_ROUTED": "true"`。如果要接收域名下没有单独路由规则的地址，在 Cloudflare Email Routing 把该域名的 **Catch-all** 指向这个 Worker。
+
+要切换到白名单，在 `wrangler.jsonc` 的 `vars` 中写入下面的配置，将示例地址换成允许收件的完整地址，然后重新部署。域名部分自动转为小写，`@` 前的部分按原样匹配。带 `+tag` 的地址需要单独列出。
+
+```json
+"vars": {
+  "MAIL_ACCEPT_ROUTED": "false",
+  "MAIL_RECIPIENTS": "hello@example.com,alerts@example.net"
+}
+```
+
+要恢复全收，把 `MAIL_ACCEPT_ROUTED` 改回字符串 `"true"` 并重新部署。Agent 的读取权限由 `MAIL_AGENT_ADDRESSES` 单独控制。
 
 ## 收件和访问规则
 

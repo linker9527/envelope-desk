@@ -89,7 +89,9 @@ test('收件、分类和访问控制', async (t) => {
     '--persist-to', persist, '--prefix', 'messages/'], env)).map((entry) => entry.name);
   const config = JSON.parse(await readFile('wrangler.jsonc', 'utf8'));
   delete config.routes;
-  config.vars.MAIL_ACCEPT_ROUTED = process.env.MAIL_TEST_ACCEPT_ROUTED === 'true' ? 'true' : 'false';
+  if (process.env.MAIL_TEST_ACCEPT_ROUTED !== undefined) {
+    config.vars.MAIL_ACCEPT_ROUTED = process.env.MAIL_TEST_ACCEPT_ROUTED;
+  }
   config.secrets.required.push('MAIL_AGENT_KEY', 'MAIL_AGENT_ADDRESSES');
   config.main = path.resolve(config.main);
   config.assets.directory = path.resolve(config.assets.directory);
