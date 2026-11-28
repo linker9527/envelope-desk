@@ -89,6 +89,7 @@ test('收件、分类和访问控制', async (t) => {
     '--persist-to', persist, '--prefix', 'messages/'], env)).map((entry) => entry.name);
   const config = JSON.parse(await readFile('wrangler.jsonc', 'utf8'));
   delete config.routes;
+  config.vars.MAIL_ACCEPT_ROUTED = process.env.MAIL_TEST_ACCEPT_ROUTED === 'true' ? 'true' : 'false';
   config.secrets.required.push('MAIL_AGENT_KEY', 'MAIL_AGENT_ADDRESSES');
   config.main = path.resolve(config.main);
   config.assets.directory = path.resolve(config.assets.directory);
@@ -164,9 +165,11 @@ test('收件、分类和访问控制', async (t) => {
   });
 
   await t.test('信封收件人、地址白名单、重复投递和纯文本正文', async () => {
-    const rejected = await submit('unknown@example.com');
-    assert.ok(!rejected.ok, `Unlisted recipient returned ${rejected.status}`);
-    assert.match(await rejected.text(), /Recipient not configured/);
+    if (config.vars.MAIL_ACCEPT_ROUTED === 'false') {
+      const rejected = await submit('unknown@example.com');
+      assert.ok(!rejected.ok, `Unlisted recipient returned ${rejected.status}`);
+      assert.match(await rejected.text(), /Recipient not configured/);
+    }
     for (const [address, source] of [[boxes[0], raw], [boxes[0], raw], [boxes[1], raw], [boxes[2], raw], [boxes[2], htmlOnly]]) {
       const delivered = await submit(address, source);
       assert.equal(delivered.status, 200, await delivered.text());
@@ -366,6 +369,20 @@ test('收件、分类和访问控制', async (t) => {
           await context.close();
         }
       }
+    });
+  }
+  if (config.vars.MAIL_ACCEPT_ROUTED === 'true') {
+    await t.test('接收未列入名单的路由邮件，并按实际收件地址归档', async () => {
+      const address = 'new+route@example.com';
+      const delivered = await submit(address);
+      assert.equal(delivered.status, 200, await delivered.text());
+      const cookie = await signIn();
+      const archive = await get(`/api/messages?${new URLSearchParams({ address })}`, cookie);
+      assert.equal(archive.status, 200);
+      const { items } = await archive.json();
+      assert.deepEqual(items.map((mail) => [mail.address, mail.subject]), [[address, '投递确认']]);
+      const agent = await get(`/api/v1/messages?${new URLSearchParams({ address })}`, '', { Authorization: `Bearer ${agentKey}` });
+      assert.equal(agent.status, 403);
     });
   }
 });

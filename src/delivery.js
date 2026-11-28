@@ -125,7 +125,8 @@ export const rawKey = (id) => `messages/${id}.eml`;
 export async function receiveMail(message, env) {
   const received = Date.now();
   const to = addressParts(message.to);
-  if (!to || !configuredRecipients(env.MAIL_RECIPIENTS).has(to.address)) {
+  const acceptRouted = env.MAIL_ACCEPT_ROUTED === 'true';
+  if (!to || (!acceptRouted && !configuredRecipients(env.MAIL_RECIPIENTS).has(to.address))) {
     message.setReject('Recipient not configured');
     return;
   }

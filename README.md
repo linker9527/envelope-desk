@@ -33,7 +33,7 @@ npx wrangler kv namespace create MAIL_RAW_KV
 ```
 
 1. 分别把 D1 命令返回的 `database_id`、KV 命令返回的命名空间 ID，填到 [wrangler.jsonc](<wrangler.jsonc>) 的 `MAIL_DB` 和 `MAIL_RAW_KV`。Worker 以私有绑定访问原件，不提供公开桶域名。新部署首次运行迁移也会应用 `0002_kv_mail.sql`。
-2. 把 `MAIL_RECIPIENTS` 填成逗号分隔的完整地址，例如 `hello@example.com,alerts@example.net`。域名部分自动转成小写，`@` 前按原样匹配。`user+tag@example.com` 是独立地址，使用时把完整地址加进名单。
+2. 默认按 `MAIL_RECIPIENTS` 收件，填入逗号分隔的完整地址，例如 `hello@example.com,alerts@example.net`。域名部分自动转成小写，`@` 前按原样匹配。`user+tag@example.com` 是独立地址。如果要接收 Email Routing 交给该 Worker 的所有邮件，在 `vars` 里设置 `"MAIL_ACCEPT_ROUTED": "true"`。
 3. 运行 `npm run --silent password` 生成随机密码，存入密码管理器。在项目目录新建 `.env.production`，写入 `MAIL_PASSWORD="生成的密码"`，再运行下方命令。部署后可移除本地密码文件。更换 `MAIL_PASSWORD` 后，旧会话会失效。
 
    ```powershell
@@ -43,11 +43,13 @@ npx wrangler kv namespace create MAIL_RAW_KV
 
 4. 打开部署结果里的 HTTPS 地址，登录并确认页面出现配置好的邮箱。然后在 Cloudflare 的 **Email Routing → Routing Rules** 先配置一个测试地址，把动作设为 **Send to a Worker**，选择 `envelope-desk`。从外部邮箱发送普通邮件和密送邮件，确认两封都出现在对应地址下，再切换其他地址。同一账户下的每个收件域名分别配置路由。 [Cloudflare 路由说明](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/)
 
+如果要接收域名下没有单独路由规则的地址，在 Cloudflare Email Routing 把该域名的 **Catch-all** 指向这个 Worker。开启 `MAIL_ACCEPT_ROUTED` 后，邮件仍按实际投递地址归档。
+
 ## 收件和访问规则
 
 - 单人密码，会话最长 8 小时，退出时服务端注销当前会话。登录限流按 Cloudflare 节点近似计数。
 - 原件存私有 KV，D1 保存收件地址、分类、正文预览、附件目录和去重指纹。网页只显示纯文本，不执行邮件里的 HTML，也不加载远程图片。下载仅供登录用户使用。
-- 每封原始邮件上限 **8 MiB**，包含 MIME 编码和附件。超限或实际收件地址不在名单中时，Worker 拒绝投递。收件时只同步解析不超过 64 KiB 的邮件，大邮件保留原件，在你打开时再按需解析。
+- 每封原始邮件上限 **8 MiB**，包含 MIME 编码和附件。超限时，Worker 拒绝投递。名单模式下，Worker 也会拒绝名单外的地址。收件时只同步解析不超过 64 KiB 的邮件，大邮件保留原件，在你打开时再按需解析。
 - 邮件只会在收件箱内保留到手动删除，没有自动清理。确认删除后，Worker 先请求 KV 删除原件，再移除 D1 索引；KV 调用失败时，索引保留，便于重试。D1 索引删除后，附件/原件下载和邮件预览会立即被 Worker 拒绝。KV 是最终一致的，已经缓存旧副本的 Cloudflare 节点上物理删除可稍后才传播；不要把它当作要求全球即时擦除的合规档案库。能管理账户存储的人可以访问这些数据。
 
 ## Agent 只读 API
@@ -67,7 +69,7 @@ npx wrangler kv namespace create MAIL_RAW_KV
 
 如果用 Wrangler 管理并部署，建议把 `MAIL_AGENT_ADDRESSES` 写进 [wrangler.jsonc](<wrangler.jsonc>) 的 `vars`，把 `MAIL_AGENT_KEY` 加入 `secrets.required`，再把 Key 写入本地部署使用的 `.env.production`，保留已有的 `MAIL_PASSWORD`。用 `npx wrangler deploy --secrets-file .env.production` 发布，避免后续发布遗漏配置。密钥文件请勿提交或分享。如果改用控制台设置变量并继续用 Wrangler 发布，应同步其配置，避免覆盖控制台中的变量。
 
-`MAIL_AGENT_ADDRESSES` 控制 Agent 能读取哪些邮箱。要让一个新地址开始收信，还要把该地址加进 `MAIL_RECIPIENTS`、部署，并在 Cloudflare Email Routing 添加对应规则。移出 API 授权名单后，Agent 无法查该邮箱的历史，也无法用已知邮件 ID 读取详情。
+`MAIL_AGENT_ADDRESSES` 控制 Agent 能读取哪些邮箱。新地址需要有指向该 Worker 的 Email Routing 规则，单地址规则和 Catch-all 均可。使用名单模式时，还需将该地址加入 `MAIL_RECIPIENTS` 并重新部署。移出 API 授权名单后，Agent 无法查该邮箱的历史，也无法用已知邮件 ID 读取详情。
 
 ### 检查配置是否生效
 
