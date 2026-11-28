@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 投递台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script nonce="__SCRIPT_NONCE__" src="/app.js" defer></script>
+</head>
+<body class="login-page">
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>投递台</span></div>
+    <nav aria-label="帮助"><a class="button mast-button" href="/api-docs">API 文档</a></nav>
+  </header>
+  <main class="login-main">
+    <section class="login-sheet" aria-labelledby="login-title">
+      <h1 id="login-title">登录收件箱</h1>
+      <form method="post" action="/login" id="login-form">
+        <label for="password">收件箱密码</label>
+        <div class="password-field">
+          <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="43" enterkeyhint="done" autocapitalize="none" spellcheck="false">
+          <button id="toggle-password" class="password-toggle" type="button" aria-controls="password" hidden>显示密码</button>
+        </div>
+        <p id="login-status" class="login-status" role="status">__LOGIN_STATUS__</p>
+        <button class="button primary" type="submit">登录</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

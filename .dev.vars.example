@@ -1,0 +1,2 @@
+# Generate a local password with npm run password and replace the example value.
+MAIL_PASSWORD=""

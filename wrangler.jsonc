@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "envelope-desk",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "secrets": { "required": ["MAIL_PASSWORD"] },
+  "vars": { "MAIL_RECIPIENTS": "" },
+  "d1_databases": [
+    {
+      "binding": "MAIL_DB",
+      "database_name": "envelope-desk",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    { "binding": "MAIL_RAW_KV", "id": "00000000000000000000000000000000" }
+  ],
+  "ratelimits": [
+    { "name": "LOGIN_LIMIT", "namespace_id": "723941805", "simple": { "limit": 8, "period": 60 } }
+  ]
+}

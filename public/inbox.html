@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>收件箱 · 投递台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script nonce="__SCRIPT_NONCE__" src="/app.js" defer></script>
+</head>
+<body class="inbox-page">
+  <a class="skip-link" href="#queue-title">跳到邮件清单</a>
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>投递台</span></div>
+    <div class="mast-actions">
+      <nav aria-label="帮助"><a class="button mast-button" href="/api-docs">API 文档</a></nav>
+      <button id="refresh" class="button mast-button" type="button">刷新</button>
+      <form method="post" action="/logout"><button class="button mast-button" type="submit">退出</button></form>
+    </div>
+  </header>
+  <main id="desk" class="desk" data-screen="list">
+    <aside class="directory" aria-label="域名与邮箱">
+      <details id="filters" open>
+        <summary><span>筛选邮箱</span><span id="scope-label">全部邮件</span></summary>
+        <div class="directory-inner">
+          <h2>域名与邮箱</h2>
+          <nav id="mailboxes" aria-label="收件范围"></nav>
+        </div>
+      </details>
+    </aside>
+    <section class="queue" aria-labelledby="queue-title">
+      <div class="queue-head">
+        <h1 id="queue-title" tabindex="-1">全部邮件</h1>
+        <div class="queue-caption"><span id="mail-count">邮件</span><span>按接收时间</span></div>
+      </div>
+      <p id="queue-state" class="queue-state" role="status">正在读取邮件…</p>
+      <ul id="message-list" class="message-list"></ul>
+      <button id="next" class="button next-button" type="button" hidden>更早的邮件</button>
+      <noscript><p class="queue-state">启用 JavaScript 后可以查看邮件。</p></noscript>
+    </section>
+    <section class="reader" aria-label="邮件正文">
+      <button id="back" class="button back-button" type="button">← 返回邮件清单</button>
+      <p id="reader-state" class="reader-state" role="status">选择一封邮件阅读。</p>
+      <article id="message" hidden></article>
+    </section>
+  </main>
+  <dialog id="delete-dialog" class="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+    <div class="delete-sheet">
+      <header class="delete-header">
+        <span class="delete-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></span>
+        <h1 id="delete-title">删除这封邮件？</h1>
+      </header>
+      <div class="delete-ticket">
+        <span>邮件主题</span>
+        <p id="delete-subject" class="delete-subject"></p>
+      </div>
+      <p id="delete-description">正文、附件和原件将一并清除，无法从收件箱恢复。</p>
+      <p id="delete-status" class="delete-status" role="status"></p>
+    </div>
+    <form id="delete-form" method="dialog" class="delete-actions">
+      <button class="button" type="submit" value="cancel" autofocus>取消</button>
+      <button class="button danger" type="submit" value="delete" id="confirm-delete">确认删除</button>
+    </form>
+  </dialog>
+</body>
+</html>

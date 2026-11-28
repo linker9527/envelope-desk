@@ -1,0 +1,22 @@
+{
+  "name": "envelope-desk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1",
+    "db:local": "wrangler d1 migrations apply MAIL_DB --local",
+    "password": "node -p \"require('node:crypto').randomBytes(32).toString('base64url')\"",
+    "check": "wrangler deploy --dry-run --outdir .wrangler/check",
+    "test": "node --test test/inbox.test.js"
+  },
+  "dependencies": {
+    "html-to-text": "10.0.1",
+    "postal-mime": "4.2.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1",
+    "wrangler": "4.169.0"
+  }
+}
