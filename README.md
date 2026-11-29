@@ -34,19 +34,41 @@ npx wrangler kv namespace create MAIL_RAW_KV
 
 1. 分别把 D1 命令返回的 `database_id`、KV 命令返回的命名空间 ID，填到 [wrangler.jsonc](<wrangler.jsonc>) 的 `MAIL_DB` 和 `MAIL_RAW_KV`。Worker 以私有绑定访问原件，不提供公开桶域名。部署新版前先应用全部 D1 迁移。
 2. 仓库配置默认启用全收模式。Worker 接收 Email Routing 交给它的所有邮件，并按实际投递地址归档。需要限制收件地址时，按下文切换到白名单。
-3. 在项目目录运行两次 `npm run --silent password`，生成两个不同的 43 位随机值。把它们写入仅自己可读的 `.env.production`。`MAIL_SETUP_KEY` 用于首次设置，`MAIL_AUTH_SECRET` 留在 Worker 中保护密码验证值和会话。不要提交或分享这份文件。
+### 生成密钥并首次配置
+
+1. **先在本机生成密钥，再部署。** `wrangler deploy` 不会自动生成密钥，第一次打开网页也不会生成。在项目目录运行两次下面的命令。每次都由本机 Node.js 生成 32 字节随机数据，并编码为 43 个字符。
+
+   ```powershell
+   npm run --silent password
+   npm run --silent password
+   ```
+
+   将两次输出分别写入项目根目录的 `.env.production`，把引号内的占位文字替换为实际输出。这个文件不要提交到 Git 或发给别人。
 
    ```dotenv
    MAIL_SETUP_KEY="第一次生成的值"
    MAIL_AUTH_SECRET="第二次生成的值"
    ```
 
+   - `MAIL_SETUP_KEY`：只填到首次配置网页的「初始化密钥」栏。成功设置密码后就不能再使用。
+   - `MAIL_AUTH_SECRET`：只供 Worker 验证密码和保护登录会话，不填到网页，不是登录密码。请备份原值，日常重新部署不要重新生成；误改后请恢复原值并重新部署。
+
+2. 应用 D1 迁移，再部署。Wrangler 从本机文件读取这两个值，并将它们作为 Cloudflare Worker Secrets 上传。
+
    ```powershell
    npx wrangler d1 migrations apply MAIL_DB --remote
    npx wrangler deploy --secrets-file .env.production
    ```
 
-4. 打开部署结果里的 HTTPS 地址。首次访问会显示「初始化投递台」：粘贴 `MAIL_SETUP_KEY`，再输入两次新密码。密码为 8–128 位，须含英文字母和数字。保存后用新密码登录；初始化密钥不再有效。把 `MAIL_AUTH_SECRET` 的原值备份到密码管理器。若误改了它，请恢复原值并重新部署，而不是生成新值。初始化后如要删除 `MAIL_SETUP_KEY`，先从 `secrets.required` 和部署文件移除，再删除云端同名 Secret；不要删除 `MAIL_AUTH_SECRET`。然后在 Cloudflare 的 **Email Routing → Routing Rules** 先配置一个测试地址，把动作设为 **Send to a Worker**，选择 `envelope-desk`。从外部邮箱发送普通邮件和密送邮件，确认两封都出现在对应地址下，再切换其他地址。同一账户下的每个收件域名分别配置路由。 [Cloudflare 路由说明](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/)
+3. 打开部署结果里的 HTTPS 地址。粘贴 `MAIL_SETUP_KEY` 的值，在「新密码」和「确认新密码」输入你自己选的同一个密码。密码为 **8–128 位，至少包含一个英文字母和一个数字**。点击「保存并前往登录」后，用新密码登录。
+
+   ![投递台首次配置页面：初始化密钥、新密码和确认新密码均为空](docs/screenshots/first-run-setup.png)
+
+初始化后如要删除 `MAIL_SETUP_KEY`，先从 `secrets.required` 和部署文件移除，再删除云端同名 Secret；不要删除 `MAIL_AUTH_SECRET`。
+
+### 配置收件路由
+
+在 Cloudflare 的 **Email Routing → Routing Rules** 先配置一个测试地址，把动作设为 **Send to a Worker**，选择 `envelope-desk`。从外部邮箱发送普通邮件和密送邮件，确认两封都出现在对应地址下，再切换其他地址。同一账户下的每个收件域名分别配置路由。[Cloudflare 路由说明](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/)
 
 ### 切换全收和白名单模式
 
