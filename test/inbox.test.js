@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { removeMessage } from '../src/inbox.js';
 
 const wrangler = fileURLToPath(new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url));
-const password = randomBytes(32).toString('base64url');
+const legacyPassword = randomBytes(32).toString('base64url');
+const legacy = process.env.MAIL_TEST_LEGACY === 'true';
+let password = legacy ? legacyPassword : 'Sample7a';
 const wrongPassword = randomBytes(32).toString('base64url');
 const boxes = ['letters+test@example.com', 'office@example.com', 'ops@example.net'];
 const from = 'operator@example.org';
@@ -80,7 +82,13 @@ test('收件、分类和访问控制', async (t) => {
   const persist = path.join(root, 'data');
   const secrets = path.join(root, '.dev.vars');
   const agentKey = randomBytes(32).toString('base64url');
-  await writeFile(secrets, `MAIL_PASSWORD="${password}"\nMAIL_AGENT_KEY="${agentKey}"\nMAIL_AGENT_ADDRESSES="${boxes[0]},${boxes[2]}"\n`);
+  const setupKey = randomBytes(32).toString('base64url');
+  const authSecret = randomBytes(32).toString('base64url');
+  const authBindings = legacy ? { MAIL_PASSWORD: legacyPassword } : {
+    MAIL_PASSWORD: legacyPassword, MAIL_SETUP_KEY: setupKey, MAIL_AUTH_SECRET: authSecret,
+  };
+  const bindings = { ...authBindings, MAIL_AGENT_KEY: agentKey, MAIL_AGENT_ADDRESSES: `${boxes[0]},${boxes[2]}` };
+  await writeFile(secrets, Object.entries(bindings).map(([name, value]) => `${name}="${value}"\n`).join(''));
   const env = { ...process.env, TMP: root, TEMP: root, TMPDIR: root, WRANGLER_SEND_METRICS: 'false' };
   const port = await availablePort();
   const origin = `http://127.0.0.1:${port}`;
@@ -89,10 +97,9 @@ test('收件、分类和访问控制', async (t) => {
     '--persist-to', persist, '--prefix', 'messages/'], env)).map((entry) => entry.name);
   const config = JSON.parse(await readFile('wrangler.jsonc', 'utf8'));
   delete config.routes;
-  if (process.env.MAIL_TEST_ACCEPT_ROUTED !== undefined) {
-    config.vars.MAIL_ACCEPT_ROUTED = process.env.MAIL_TEST_ACCEPT_ROUTED;
-  }
-  config.secrets.required.push('MAIL_AGENT_KEY', 'MAIL_AGENT_ADDRESSES');
+  config.vars.MAIL_ALLOW_LEGACY_LOGIN = legacy ? 'true' : 'false';
+  config.vars.MAIL_ACCEPT_ROUTED = process.env.MAIL_TEST_ACCEPT_ROUTED === 'true' ? 'true' : 'false';
+  config.secrets = { required: Object.keys(bindings) };
   config.main = path.resolve(config.main);
   config.assets.directory = path.resolve(config.assets.directory);
   const localConfig = path.join(root, 'wrangler.json');
@@ -141,6 +148,76 @@ test('收件、分类和访问控制', async (t) => {
   assert.equal(ready, true, output);
   let session;
   let item;
+
+  if (!legacy && process.env.MAIL_TEST_BROWSER) {
+    await t.test('初始化页在桌面和手机均能输入并检查两次密码', async () => {
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.launch({ channel: process.env.MAIL_TEST_BROWSER, args: ['--disable-background-networking'] });
+      try {
+        const artifacts = path.resolve('artifacts');
+        await mkdir(artifacts, { recursive: true });
+        for (const [width, height] of [[1440, 900], [390, 844]]) {
+          const page = await browser.newPage({ viewport: { width, height } });
+          try {
+            await page.goto(origin);
+            await page.getByRole('heading', { name: '初始化投递台' }).waitFor();
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+            await page.screenshot({ path: path.join(artifacts, `setup-${width}.png`), fullPage: true });
+            await page.getByLabel('初始化密钥', { exact: true }).fill(setupKey);
+            await page.getByLabel('新密码', { exact: true }).fill('LettersOnly');
+            assert.equal(await page.locator('#password').evaluate((input) => input.validity.patternMismatch), true);
+            await page.getByLabel('新密码', { exact: true }).fill(password);
+            assert.equal(await page.locator('#password').evaluate((input) => input.checkValidity()), true);
+            const confirmation = page.getByLabel('确认新密码', { exact: true });
+            await confirmation.fill('Other123');
+            await page.getByRole('button', { name: '保存并前往登录' }).click();
+            assert.match(await confirmation.evaluate((input) => input.validationMessage), /两次输入的密码不一致/);
+          } finally {
+            await page.close();
+          }
+        }
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+
+  if (!legacy) {
+    await t.test('首次初始化校验密钥、密码规则和确认，且只接受一次有效提交', async () => {
+      const setupPage = await get('/');
+      checkPrivate(setupPage);
+      const html = await setupPage.text();
+      assert.match(html, /初始化投递台/);
+      assert.ok(!html.includes(setupKey) && !html.includes(authSecret));
+      assert.equal((await get('/api/messages')).status, 401);
+      assert.equal((await get('/api-docs')).status, 200);
+      const staleToken = randomBytes(32).toString('base64url');
+      const oldHash = createHmac('sha256', legacyPassword).update(`mail-session:${staleToken}`).digest('base64');
+      execute(`INSERT INTO sessions (token_hash, expires_ms) VALUES ('${oldHash}', ${Date.now() + 600_000})`);
+      const staleCookie = `__Host-mail-session=${staleToken}`;
+      assert.equal((await get('/api/messages', staleCookie)).status, 401);
+      const form = { setupKey, password, confirmation: password };
+      assert.equal((await post('/setup', form, '', 'https://other.example.org')).status, 403);
+      assert.equal((await post('/setup', { ...form, setupKey: wrongPassword })).status, 401);
+      for (const candidate of ['Sample7', 'LettersOnly', '12345678']) {
+        assert.equal((await post('/setup', { ...form, password: candidate, confirmation: candidate })).status, 400);
+      }
+      const mismatch = await post('/setup', { ...form, confirmation: 'Other123' });
+      assert.equal(mismatch.status, 400);
+      assert.match(await mismatch.text(), /两次输入的密码不一致/);
+      const submissions = await Promise.all([form, { ...form, password: 'Another1', confirmation: 'Another1' }]
+        .map((entry) => post('/setup', entry)));
+      assert.deepEqual(submissions.map((response) => response.status).sort(), [303, 409]);
+      assert.ok(submissions.every((response) => !response.headers.has('Set-Cookie')));
+      const losingPassword = submissions[0].status === 303 ? 'Another1' : password;
+      password = submissions[0].status === 303 ? password : 'Another1';
+      assert.match(await (await get('/')).text(), /登录收件箱/);
+      assert.equal((await post('/setup', form)).status, 409);
+      assert.equal((await post('/login', { password: losingPassword })).status, 401);
+      assert.equal((await post('/login', { password: legacyPassword })).status, 401);
+      assert.equal((await get('/api/messages', staleCookie)).status, 401);
+    });
+  }
 
   await t.test('服务启动、登录来源校验、匿名访问被挡住', async () => {
     const page = await get('/');

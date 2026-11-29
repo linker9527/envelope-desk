@@ -1,4 +1,4 @@
-import { currentSession, expiredCookie, passwordConfigured, sameOrigin, signIn } from './auth.js';
+import { authState, currentSession, expiredCookie, initialize, sameOrigin, signIn } from './auth.js';
 import { receiveMail } from './delivery.js';
 import { agentApi } from './agent.js';
 import { attachmentDisposition, detail, download, mailboxes, messages, MESSAGE_ID, ORIGINAL_UNAVAILABLE, removeMessage } from './inbox.js';
@@ -60,28 +60,41 @@ async function route(request, env, url) {
   }
   if (path === '/api/v1' || path.startsWith('/api/v1/')) return agentApi(request, env, url);
   const api = path.startsWith('/api/');
-  if (!api && path !== '/' && path !== '/login' && path !== '/logout') return plain(404, '页面不存在。');
-  if (!passwordConfigured(env)) return plain(503, '请先配置有效的 MAIL_PASSWORD。');
-
-  if (path === '/login' || path === '/logout') {
+  const authForm = path === '/setup' || path === '/login' || path === '/logout';
+  if (!api && !authForm && path !== '/') return plain(404, '页面不存在。');
+  if (authForm) {
     if (method !== 'POST') return plain(405, '请使用表单提交。');
     if (!sameOrigin(request, url)) return plain(403, '请求来源不匹配。');
-    if (path === '/login') {
-      const result = await signIn(request, env);
-      return result.cookie ? toRoot({ 'Set-Cookie': result.cookie }) : document(env, url, 'login', result.status, result.message);
-    }
-    const session = await currentSession(request, env);
-    if (session) await env.MAIL_DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(session).run();
-    return toRoot({ 'Set-Cookie': expiredCookie, 'Clear-Site-Data': '"cache", "storage"' });
   }
-
   if (api) {
     const site = request.headers.get('Sec-Fetch-Site');
     if (site && site !== 'same-origin' && site !== 'none') return error(403, '请求来源不匹配。');
     if (method === 'DELETE' && !sameOrigin(request, url)) return error(403, '请求来源不匹配。');
+    if (!request.headers.has('Cookie')) return error(401, '请先登录。');
   }
-  const session = await currentSession(request, env);
-  if (path === '/' && method === 'GET') return document(env, url, session ? 'inbox' : 'login');
+
+  const state = await authState(env);
+  if (state.kind === 'unavailable') return plain(503, '登录服务暂不可用，请检查部署配置。');
+  if (path === '/setup') {
+    if (state.kind !== 'setup') return document(env, url, 'login', 409, '投递台已配置，请登录。');
+    const outcome = await initialize(request, env);
+    if (outcome.status === 303) return toRoot();
+    return document(env, url, outcome.status === 409 ? 'login' : 'setup', outcome.status, outcome.message);
+  }
+  if (path === '/login') {
+    if (state.kind === 'setup') return toRoot();
+    const outcome = await signIn(request, env, state);
+    if (outcome.cookie) return toRoot({ 'Set-Cookie': outcome.cookie });
+    return document(env, url, 'login', outcome.status, outcome.message);
+  }
+  const session = await currentSession(request, env, state);
+  if (path === '/logout') {
+    if (session) await env.MAIL_DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(session).run();
+    return toRoot({ 'Set-Cookie': expiredCookie, 'Clear-Site-Data': '"cache", "storage"' });
+  }
+  if (path === '/' && method === 'GET') {
+    return document(env, url, state.kind === 'setup' ? 'setup' : session ? 'inbox' : 'login');
+  }
   if (!api) return plain(405, '不支持此请求。');
   if (!session) return error(401, '请先登录。');
   const match = DETAIL_PATH.exec(path);

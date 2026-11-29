@@ -1,2 +1,3 @@
-# Generate a local password with npm run password and replace the example value.
-MAIL_PASSWORD=""
+# Run npm run --silent password twice. Use different values.
+MAIL_SETUP_KEY=""
+MAIL_AUTH_SECRET=""

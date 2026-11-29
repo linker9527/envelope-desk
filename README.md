@@ -32,16 +32,21 @@ npx wrangler d1 create envelope-desk
 npx wrangler kv namespace create MAIL_RAW_KV
 ```
 
-1. 分别把 D1 命令返回的 `database_id`、KV 命令返回的命名空间 ID，填到 [wrangler.jsonc](<wrangler.jsonc>) 的 `MAIL_DB` 和 `MAIL_RAW_KV`。Worker 以私有绑定访问原件，不提供公开桶域名。新部署首次运行迁移也会应用 `0002_kv_mail.sql`。
+1. 分别把 D1 命令返回的 `database_id`、KV 命令返回的命名空间 ID，填到 [wrangler.jsonc](<wrangler.jsonc>) 的 `MAIL_DB` 和 `MAIL_RAW_KV`。Worker 以私有绑定访问原件，不提供公开桶域名。部署新版前先应用全部 D1 迁移。
 2. 仓库配置默认启用全收模式。Worker 接收 Email Routing 交给它的所有邮件，并按实际投递地址归档。需要限制收件地址时，按下文切换到白名单。
-3. 运行 `npm run --silent password` 生成随机密码，存入密码管理器。在项目目录新建 `.env.production`，写入 `MAIL_PASSWORD="生成的密码"`，再运行下方命令。部署后可移除本地密码文件。更换 `MAIL_PASSWORD` 后，旧会话会失效。
+3. 在项目目录运行两次 `npm run --silent password`，生成两个不同的 43 位随机值。把它们写入仅自己可读的 `.env.production`。`MAIL_SETUP_KEY` 用于首次设置，`MAIL_AUTH_SECRET` 留在 Worker 中保护密码验证值和会话。不要提交或分享这份文件。
+
+   ```dotenv
+   MAIL_SETUP_KEY="第一次生成的值"
+   MAIL_AUTH_SECRET="第二次生成的值"
+   ```
 
    ```powershell
    npx wrangler d1 migrations apply MAIL_DB --remote
    npx wrangler deploy --secrets-file .env.production
    ```
 
-4. 打开部署结果里的 HTTPS 地址，登录并确认页面出现配置好的邮箱。然后在 Cloudflare 的 **Email Routing → Routing Rules** 先配置一个测试地址，把动作设为 **Send to a Worker**，选择 `envelope-desk`。从外部邮箱发送普通邮件和密送邮件，确认两封都出现在对应地址下，再切换其他地址。同一账户下的每个收件域名分别配置路由。 [Cloudflare 路由说明](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/)
+4. 打开部署结果里的 HTTPS 地址。首次访问会显示「初始化投递台」：粘贴 `MAIL_SETUP_KEY`，再输入两次新密码。密码为 8–128 位，须含英文字母和数字。保存后用新密码登录；初始化密钥不再有效。把 `MAIL_AUTH_SECRET` 的原值备份到密码管理器。若误改了它，请恢复原值并重新部署，而不是生成新值。初始化后如要删除 `MAIL_SETUP_KEY`，先从 `secrets.required` 和部署文件移除，再删除云端同名 Secret；不要删除 `MAIL_AUTH_SECRET`。然后在 Cloudflare 的 **Email Routing → Routing Rules** 先配置一个测试地址，把动作设为 **Send to a Worker**，选择 `envelope-desk`。从外部邮箱发送普通邮件和密送邮件，确认两封都出现在对应地址下，再切换其他地址。同一账户下的每个收件域名分别配置路由。 [Cloudflare 路由说明](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/)
 
 ### 切换全收和白名单模式
 
@@ -57,6 +62,10 @@ npx wrangler kv namespace create MAIL_RAW_KV
 ```
 
 要恢复全收，把 `MAIL_ACCEPT_ROUTED` 改回字符串 `"true"` 并重新部署。Agent 的读取权限由 `MAIL_AGENT_ADDRESSES` 单独控制。
+
+### 从 `MAIL_PASSWORD` 升级
+
+先应用 D1 迁移。若要继续旧版登录，把 Wrangler 的 `secrets.required` 改为 `["MAIL_PASSWORD"]`，保留原密钥，并在 `vars` 中显式设置 `"MAIL_ALLOW_LEGACY_LOGIN": "true"`（字符串）。若要切换到首次设置，改用新部署的两个密钥，按上述步骤部署，并在 `vars` 设 `"MAIL_ALLOW_LEGACY_LOGIN": "false"`。切换后旧密码和旧会话不再有效，邮件和原件不会被修改。不要将旧密码用作新密码。
 
 ## 收件和访问规则
 
@@ -75,12 +84,12 @@ npx wrangler kv namespace create MAIL_RAW_KV
 
 | 名称 | 类型 | 填什么 |
 | --- | --- | --- |
-| `MAIL_AGENT_KEY` | Secret | API Key 可以自行指定，必须是 43 个字符，只允许 `A–Z`、`a–z`、`0–9`、`_` 和 `-`，且不能与 `MAIL_PASSWORD` 相同。在项目目录运行 `npm run --silent password` 可生成符合要求的随机 Key。 |
+| `MAIL_AGENT_KEY` | Secret | API Key 可以自行指定，必须是 43 个字符，只允许 `A–Z`、`a–z`、`0–9`、`_` 和 `-`，不要与网页密码、初始化密钥或 `MAIL_AUTH_SECRET` 共用。在项目目录运行 `npm run --silent password` 可生成符合要求的随机 Key。 |
 | `MAIL_AGENT_ADDRESSES` | Text | 用逗号分隔的完整收件地址，例如 `alerts@example.com,ops@example.net`，最多 50 个。不支持域名通配。 |
 
 **换 Key**时，更新 `MAIL_AGENT_KEY` 并部署，然后同步修改 Agent 的密钥配置。新版本接管流量后，旧 Key 失效。**增删可读邮箱**时，修改 `MAIL_AGENT_ADDRESSES` 并部署，Key 可以继续使用。删除 `MAIL_AGENT_KEY` 或清空 `MAIL_AGENT_ADDRESSES` 后部署，即可停用接口。
 
-如果用 Wrangler 管理并部署，建议把 `MAIL_AGENT_ADDRESSES` 写进 [wrangler.jsonc](<wrangler.jsonc>) 的 `vars`，把 `MAIL_AGENT_KEY` 加入 `secrets.required`，再把 Key 写入本地部署使用的 `.env.production`，保留已有的 `MAIL_PASSWORD`。用 `npx wrangler deploy --secrets-file .env.production` 发布，避免后续发布遗漏配置。密钥文件请勿提交或分享。如果改用控制台设置变量并继续用 Wrangler 发布，应同步其配置，避免覆盖控制台中的变量。
+如果用 Wrangler 管理并部署，建议把 `MAIL_AGENT_ADDRESSES` 写进 [wrangler.jsonc](<wrangler.jsonc>) 的 `vars`，把 `MAIL_AGENT_KEY` 加入 `secrets.required`，再把 Key 写入本地部署使用的 `.env.production`，保留已配置的网页认证密钥。用 `npx wrangler deploy --secrets-file .env.production` 发布，避免后续发布遗漏配置。密钥文件请勿提交或分享。如果改用控制台设置变量并继续用 Wrangler 发布，应同步其配置，避免覆盖控制台中的变量。
 
 `MAIL_AGENT_ADDRESSES` 控制 Agent 能读取哪些邮箱。新地址需要有指向该 Worker 的 Email Routing 规则，单地址规则和 Catch-all 均可。使用名单模式时，还需将该地址加入 `MAIL_RECIPIENTS` 并重新部署。移出 API 授权名单后，Agent 无法查该邮箱的历史，也无法用已知邮件 ID 读取详情。
 
@@ -110,7 +119,7 @@ curl --get 'https://mail.example.com/api/v1/messages' \
 
 ## 本地运行
 
-复制 [.dev.vars.example](<.dev.vars.example>) 为 `.dev.vars`，填入另行生成的测试密码，在 [配置文件](<wrangler.jsonc>) 填测试地址。Windows 上若 Wrangler 无法启动本地存储，可以把项目复制到可写的英文路径，再将 `TEMP` 和 `TMP` 指向同样可写的英文路径。
+复制 [.dev.vars.example](<.dev.vars.example>) 为 `.dev.vars`，填入两个独立生成的测试密钥，在 [配置文件](<wrangler.jsonc>) 填测试地址。Windows 上若 Wrangler 无法启动本地存储，可以把项目复制到可写的英文路径，再将 `TEMP` 和 `TMP` 指向同样可写的英文路径。
 
 ```powershell
 npm ci

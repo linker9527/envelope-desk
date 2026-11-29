@@ -12,7 +12,7 @@
     "html_handling": "none",
     "not_found_handling": "none"
   },
-  "secrets": { "required": ["MAIL_PASSWORD"] },
+  "secrets": { "required": ["MAIL_SETUP_KEY", "MAIL_AUTH_SECRET"] },
   "vars": {
     "MAIL_ACCEPT_ROUTED": "true",
     "MAIL_RECIPIENTS": ""

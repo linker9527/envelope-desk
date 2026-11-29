@@ -52,7 +52,8 @@ async function search(requestUrl, env, allowed) {
 export async function agentApi(request, env, url) {
   const allowed = configuredRecipients(env.MAIL_AGENT_ADDRESSES);
   const secret = env.MAIL_AGENT_KEY;
-  if (typeof secret !== 'string' || !keyPattern.test(secret) || secret === env.MAIL_PASSWORD || !allowed.size || allowed.size > 50) {
+  if (typeof secret !== 'string' || !keyPattern.test(secret) ||
+      [env.MAIL_PASSWORD, env.MAIL_SETUP_KEY, env.MAIL_AUTH_SECRET].includes(secret) || !allowed.size || allowed.size > 50) {
     return error(503, 'Agent API 尚未启用。');
   }
   const supplied = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(request.headers.get('Authorization') ?? '')?.[1];

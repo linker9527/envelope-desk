@@ -100,6 +100,12 @@ button:disabled { cursor: wait; opacity: .72; }
 .login-status { color: var(--seal); margin-top: var(--s3); }
 .login-status:empty { display: none; }
 .login-sheet .primary { min-width: 112px; margin-top: var(--s6); }
+.setup-main { padding-block-start: clamp(var(--s6), 7vh, 80px); }
+.setup-main h1 { margin-block-end: var(--s3); }
+.setup-intro { margin-block-end: var(--s6); }
+.setup-field + .setup-field { margin-block-start: var(--s5); }
+.setup-hint { margin-block-start: var(--s2); color: var(--muted); font-size: var(--small); }
+.setup-main .primary { min-height: 48px; }
 
 .desk { min-height: calc(100vh - var(--mast)); display: grid; grid-template-columns: minmax(216px, 17%) minmax(300px, 30%) minmax(0, 1fr); }
 .directory, .queue, .reader { min-width: 0; }

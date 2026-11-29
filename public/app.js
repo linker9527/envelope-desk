@@ -11,6 +11,25 @@ if (password) {
   });
 }
 
+const confirmation = grab('password-confirmation');
+if (confirmation) {
+  for (const input of [password, confirmation]) {
+    input.addEventListener('input', () => {
+      confirmation.setCustomValidity('');
+      confirmation.removeAttribute('aria-invalid');
+    });
+  }
+  confirmation.form.addEventListener('submit', (event) => {
+    if (password.value === confirmation.value) return;
+    event.preventDefault();
+    confirmation.setCustomValidity('两次输入的密码不一致。');
+    confirmation.setAttribute('aria-invalid', 'true');
+    confirmation.reportValidity();
+  });
+  const error = grab('login-status');
+  if (error.textContent.trim()) error.focus();
+}
+
 const desk = grab('desk');
 if (desk) {
   const directory = grab('mailboxes');

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>首次初始化 · 投递台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script nonce="__SCRIPT_NONCE__" src="/app.js" defer></script>
+</head>
+<body class="login-page">
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>投递台</span></div>
+    <nav aria-label="帮助"><a class="button mast-button" href="/api-docs">API 文档</a></nav>
+  </header>
+  <main class="login-main setup-main">
+    <section class="login-sheet" aria-labelledby="setup-title">
+      <h1 id="setup-title">初始化投递台</h1>
+      <p class="setup-intro">用部署时生成的初始化密钥开启收件箱。设置完成后，用新密码登录。</p>
+      <form method="post" action="/setup" aria-describedby="login-status">
+        <div class="setup-field">
+          <label for="setup-key">初始化密钥</label>
+          <div class="password-field">
+            <input id="setup-key" name="setupKey" type="password" autocomplete="one-time-code" required minlength="43" maxlength="43" pattern="[A-Za-z0-9_\-]{43}" aria-describedby="setup-key-hint" enterkeyhint="next" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <p id="setup-key-hint" class="setup-hint">粘贴部署时生成的 43 位随机密钥。密钥只用于首次设置。</p>
+        </div>
+        <div class="setup-field">
+          <label for="password">新密码</label>
+          <div class="password-field">
+            <input id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" pattern="(?=[\s\S]*[A-Za-z])(?=[\s\S]*[0-9])[\s\S]*" aria-describedby="new-password-hint" enterkeyhint="next" autocapitalize="none" spellcheck="false">
+            <button id="toggle-password" class="password-toggle" type="button" aria-controls="password" hidden>显示密码</button>
+          </div>
+          <p id="new-password-hint" class="setup-hint">8–128 位，至少含一个英文字母和一个数字。</p>
+        </div>
+        <div class="setup-field">
+          <label for="password-confirmation">确认新密码</label>
+          <div class="password-field">
+            <input id="password-confirmation" name="confirmation" type="password" autocomplete="new-password" required minlength="8" maxlength="128" enterkeyhint="done" autocapitalize="none" spellcheck="false">
+          </div>
+        </div>
+        <p id="login-status" class="login-status" role="alert" tabindex="-1">__LOGIN_STATUS__</p>
+        <button class="button primary" type="submit">保存并前往登录</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
